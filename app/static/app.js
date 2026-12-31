@@ -109,17 +109,68 @@ function head(t, inTree) {
   ] };
 }
 
+// Il testo dell'attività si legge solo aprendola; dopo un aggiornamento resta visibile mentre si rilegge.
+const texts = new Map(); // id -> { sections, at }
+
+function textBlock(id) {
+  const box = el("div", { class: "text" });
+  const key = `x${id}`;
+  const line = (text) => box.replaceChildren(el("p", { class: "soft small" }, text));
+  const draw = () => {
+    const hit = texts.get(id);
+    if (!hit) return line("Carico il testo…");
+    if (!hit.sections.length) return line("Nessuna descrizione.");
+    const full = !!opened.get(key);
+    box.classList.toggle("full", full);
+    box.replaceChildren(...hit.sections.flatMap((s) => [
+      el("p", { class: "soft small" }, s.title), el("div", { class: "prose" }, s.text)]));
+    if (!full && ![...box.querySelectorAll(".prose")].some((x) => x.scrollHeight > x.clientHeight + 1)) return;
+    const button = el("button", {}, full ? "Mostra meno" : "Mostra tutto");
+    button.addEventListener("click", () => {
+      opened.set(key, !full);
+      draw();
+      box.querySelector("button")?.focus();
+    });
+    box.append(button);
+  };
+  const show = async () => {
+    draw();
+    const before = texts.get(id), at = data.generatedAt;
+    if (before?.at === at) return;
+    try {
+      const r = await fetch(`/api/items/${id}/text`);
+      const body = await r.json();
+      if (!r.ok) throw new Error(body.error ?? `Errore ${r.status}.`);
+      texts.set(id, { sections: body.sections, at });
+      if (JSON.stringify(before?.sections) !== JSON.stringify(body.sections)) draw();
+    } catch (e) {
+      if (!before) line(`Testo non caricato. ${e instanceof TypeError ? "La dashboard non risponde." : e.message}`);
+    }
+  };
+  if (texts.has(id)) draw();
+  return { box, show };
+}
+
+// Aggiunge il testo a un <details>, da leggere la prima volta che si apre.
+function withText(id, build) {
+  const text = textBlock(id);
+  const d = build(text.box);
+  d.addEventListener("toggle", () => d.open && text.show());
+  return d;
+}
+
 function taskRow(t, inTree = false) {
   const { rest, cells } = head(t, inTree);
   const facts = [t.state, t.sprint, t.due && `scade il ${date(t.due)}`];
   const linked = [...t.links.child, ...t.links.related];
-  return details(`t${t.id}`, cells, { class: "row" }, el("div", { class: "inside" },
+  return withText(t.id, (text) => details(`t${t.id}`, cells, { class: "row" }, el("div", { class: "inside" },
     el("p", { class: "soft small" }, facts.filter(Boolean).join(", "), ". ",
       link(t, "Apri in Azure DevOps", { class: "open-link" })),
     inTree ? pathLine(t) : null,
+    text,
     rest.length ? prList(rest) : null,
     linked.length ? el("div", { class: "small" }, el("p", { class: "soft" }, "Attività collegate"),
-      el("ul", {}, linked.map(childLine))) : null));
+      el("ul", {}, linked.map(childLine))) : null)));
 }
 
 // Come nel backlog: gli elementi superiori fanno da rami, anche quando sono assegnati ad altri.
@@ -158,7 +209,9 @@ function tree(tasks, showAll) {
     const others = t ? [...t.links.child.filter((c) => !drawn.has(c.id)), ...t.links.related] : [];
     // Aperto se dentro c'è qualcosa in corso; i rami solo da iniziare restano chiusi.
     return details(`${showAll ? "s" : "n"}${node.id}`, cells, { class: "row", open: showAll || node.doing > 0 },
-      el("div", { class: "children" }, rest.length ? prList(rest) : null, ...draw(node.children, `more${node.id}`),
+      el("div", { class: "children" },
+        withText(node.id, (text) => details(`d${node.id}`, "Leggi il testo", { class: "others small" }, text)),
+        rest.length ? prList(rest) : null, ...draw(node.children, `more${node.id}`),
         others.length ? details(`o${node.id}`, `Altre attività collegate: ${others.length}`, { class: "others small" },
           el("ul", {}, others.map(childLine))) : null));
   };
@@ -389,7 +442,50 @@ function summary() {
   ].join("\n").trim();
 }
 
+// Notifiche: a ogni lettura confronta i controlli delle tue PR con quelli della lettura precedente.
+const canNotify = "Notification" in window;
+let notifyOn = canNotify && Notification.permission === "granted" && localStorage.getItem("notify") === "1";
+let lastChecks = null; // id della PR -> { state, failed }; la prima lettura fa solo da confronto
+
+function checkChanges() {
+  const now = new Map(), changes = [];
+  for (const id of data.open) {
+    const p = data.prs[id], before = lastChecks?.get(id);
+    if (p.checks === "unknown") { // esito non letto: resta valido quello di prima
+      if (before) now.set(id, before);
+      continue;
+    }
+    now.set(id, { state: p.checks, failed: p.failed });
+    if (!lastChecks) continue;
+    const failed = p.failed.filter((name) => !before?.failed.includes(name));
+    if (failed.length) changes.push([p, checks({ failed })]);
+    else if (p.checks === "passed" && before?.state !== "passed") changes.push([p, "Tutti i controlli passati"]);
+  }
+  // Con il completamento automatico la PR si chiude appena i controlli passano.
+  for (const id of data.done) {
+    const before = lastChecks?.get(id);
+    if (before && ["pending", "failed"].includes(before.state)) changes.push([data.prs[id], "PR completata"]);
+  }
+  lastChecks = now;
+  return changes;
+}
+
+function notify(title, body, tag, url) {
+  try {
+    const n = new Notification(title, { body, tag });
+    n.onclick = () => { url ? window.open(url, "_blank", "noopener") : window.focus(); n.close(); };
+  } catch { /* alcuni browser per telefono non le permettono da una pagina */ }
+}
+
+function syncNotify() {
+  $("notify").hidden = !canNotify;
+  $("notify").setAttribute("aria-pressed", notifyOn);
+}
+
+let lastLoad = 0;
+
 async function load(refresh = false) {
+  lastLoad = Date.now();
   const mine = ++request;
   const days = document.querySelector("[name=days]:checked").value;
   $("main").classList.add("loading");
@@ -402,6 +498,8 @@ async function load(refresh = false) {
     data = body;
     render();
     notices();
+    const changes = checkChanges();
+    if (notifyOn) for (const [p, text] of changes) notify(text, `${p.title} (${p.repo}, PR ${p.id})`, `pr-${p.id}`, p.url);
   } catch (e) {
     if (mine !== request) return;
     const text = e instanceof TypeError ? "La dashboard non risponde. Controlla che il container sia avviato." : e.message;
@@ -442,11 +540,26 @@ $("copy").addEventListener("click", async () => {
   $("copy").textContent = text;
   setTimeout(() => ($("copy").textContent = "Copia riepilogo"), 1800);
 });
-// La pagina chiede dati nuovi ogni 5 minuti mentre è visibile, e subito quando ci torni.
-setInterval(() => { if (!document.hidden) load(); }, 5 * 60000);
-document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && data && Date.now() - new Date(data.generatedAt) > 2 * 60000) load();
+$("notify").addEventListener("click", async () => {
+  if (!notifyOn && await Notification.requestPermission() !== "granted") {
+    $("notify").textContent = "Bloccate dal browser";
+    setTimeout(() => ($("notify").textContent = "Notifiche"), 2500);
+    return;
+  }
+  notifyOn = !notifyOn;
+  localStorage.setItem("notify", notifyOn ? "1" : "0");
+  syncNotify();
+  if (notifyOn) notify("Notifiche attive", "Ti avviso quando i controlli di una tua PR falliscono o passano. Tieni aperta questa scheda.", "attive");
 });
+syncNotify();
+
+// Dati nuovi ogni 5 minuti mentre la pagina è visibile e quando ci torni.
+// Con le notifiche attive ogni 2 minuti, anche con la scheda in secondo piano.
+function tick(minutes) {
+  if (Date.now() - lastLoad >= minutes * 60000 - 5000) load(); // 5 secondi di margine sul timer
+}
+setInterval(() => { if (notifyOn) tick(2); else if (!document.hidden) tick(5); }, 60000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) tick(2); });
 
 function move(step) {
   const stops = [...document.querySelectorAll(".signals a, #work .row > summary")].filter((x) => x.checkVisibility());

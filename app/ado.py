@@ -83,6 +83,10 @@ class AdoClient:
         ))
         return [w for page in pages for w in page["value"] if w]
 
+    async def work_item(self, id_):
+        """Un solo elemento con tutti i campi: chiedere un campo assente nel processo darebbe errore."""
+        return await self._call("GET", f"_apis/wit/workitems/{id_}")
+
     async def states(self, project, wi_type):
         path = f"{quote(project, safe='')}/_apis/wit/workitemtypes/{quote(wi_type, safe='')}/states"
         data = await self._call("GET", path)

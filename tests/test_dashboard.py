@@ -6,8 +6,9 @@ import httpx
 import pytest
 
 from app.ado import AdoAuthError, AdoClient
-from app.dashboard import BUILD_POLICY, Builder, current_sprints, failed_checks
+from app.dashboard import BUILD_POLICY, STATUS_POLICY, Builder, check_results, current_sprints
 from app.demo import demo_transport
+from app.text import plain, sections
 
 
 def build(days=14, override=None):
@@ -171,19 +172,64 @@ def test_sprint_failure_keeps_tasks():
     assert any("Sprint non caricati" in w for w in data["warnings"])
 
 
-def test_failed_checks_rules():
-    build_rule = lambda status, **c: {"status": status, "configuration": {
-        "type": {"id": BUILD_POLICY}, "settings": {"displayName": "CI"}, **c}}
-    status = lambda id_, state, it=1: {"id": id_, "state": state, "iterationId": it,
-                                       "context": {"name": "lint", "genre": "x"}}
-    assert failed_checks([build_rule("rejected")], []) == ["CI"]
-    assert failed_checks([build_rule("queued"), build_rule("running"), build_rule("approved")], []) == []
-    assert failed_checks([build_rule("rejected", isEnabled=False)], []) == []
-    assert failed_checks([], [status(2, "succeeded"), status(1, "failed")]) == []  # vale l'ultimo
-    assert failed_checks([], [status(1, "succeeded"), status(2, "error", 2)]) == ["lint"]
+def test_check_results():
+    rule = lambda status, type_=BUILD_POLICY, settings=None, **c: {"status": status, "configuration": {
+        "type": {"id": type_}, "settings": {"displayName": "CI", **(settings or {})}, **c}}
+    status = lambda id_, state, it=1, name="lint": {"id": id_, "state": state, "iterationId": it,
+                                                    "context": {"name": name, "genre": "x"}}
+    reviewers = "fa4e907d-c16b-4a4c-9dfa-4906e5d171dd"
+    for policies, statuses, expected in [
+        ([], [], ("none", [])),
+        ([rule("rejected", reviewers)], [], ("none", [])),
+        ([rule("rejected")], [], ("failed", ["CI"])),
+        ([rule("rejected", isEnabled=False)], [], ("none", [])),
+        ([rule("approved"), rule("running")], [], ("pending", [])),
+        ([rule("approved"), rule("queued")], [], ("pending", [])),
+        ([rule("approved"), rule("queued", settings={"manualQueueOnly": True})], [], ("passed", [])),
+        ([rule("approved"), rule("queued", STATUS_POLICY)], [], ("pending", [])),
+        ([rule("approved")], [status(1, "pending")], ("pending", [])),
+        ([rule("approved")], [status(1, "notApplicable")], ("passed", [])),
+        ([rule("running")], [status(1, "failed")], ("failed", ["lint"])),
+        ([], [status(2, "succeeded"), status(1, "failed")], ("passed", [])),  # vale l'ultimo
+        ([], [status(1, "succeeded"), status(2, "error", 2)], ("failed", ["lint"])),
+    ]:
+        assert check_results(policies, statuses) == expected
 
 
 def test_checks_failure_keeps_prs():
     data = build(override=lambda r: httpx.Response(403) if "/policy/" in r.url.path else None)
     assert len(data["open"]) == 6
     assert sum("Controlli delle PR" in w for w in data["warnings"]) == 1
+    assert {data["prs"][i]["checks"] for i in data["open"]} == {"unknown"}
+
+
+def test_plain_text():
+    for html, expected in [
+        ("", ""),
+        ("<div>Uno</div><div><br></div><div>Due &amp; <b>tre</b></div>", "Uno\n\nDue & tre"),
+        ("<p>Uno</p><p>Due</p>", "Uno\n\nDue"),
+        ("Fai:<ul><li><div>a</div></li><li>b<ul><li>c</li></ul></li></ul>Fine", "Fai:\n• a\n• b\n  • c\nFine"),
+        ("<ol><li><p>a</p></li><li>b</li></ol>", "1. a\n2. b"),
+        ("<style>x{}</style><script>alert(1)</script>ok&nbsp;<img src=x>", "ok [immagine]"),
+        ("a &lt;b&gt; 1 < 2", "a <b> 1 < 2"),
+        ("<div>senza chiusura<li>x", "senza chiusura\n• x"),
+    ]:
+        assert plain(html) == expected
+
+
+def test_sections():
+    assert sections({"fields": {"System.Description": "<div><br></div>"}}) == []
+    item = {"fields": {"System.Description": "- `List<int>`"}, "multilineFieldsFormat": {"System.Description": "markdown"}}
+    assert sections(item) == [{"title": "Descrizione", "text": "- `List<int>`"}]
+
+
+def test_item_text_endpoint():
+    from starlette.testclient import TestClient
+    from app import main
+    http = TestClient(main.app, base_url="http://localhost")
+    get = lambda id_: http.get(f"/api/items/{id_}/text")
+    assert [s["title"] for s in get(412).json()["sections"]] == ["Descrizione", "Criteri di accettazione"]
+    assert get(415).json()["sections"][0]["text"].startswith("1. Apri")
+    assert get(425).json() == {"sections": []}
+    assert get(99999).status_code == 502
+    assert get("0").status_code == get("abc").status_code == 422

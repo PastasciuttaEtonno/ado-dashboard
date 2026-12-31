@@ -6,6 +6,7 @@ Una pagina sola, in locale e in sola lettura, con il tuo lavoro su Azure DevOps:
 - **Aspetti altri**: le tue PR in review, con i giorni di attesa.
 - **Su cosa stai lavorando**: Epic, Feature, User Story, Task e Bug assegnati a te, con le loro PR.
   Come albero del backlog o come elenco ordinato per urgenza, filtrabile per tipo e per sprint corrente.
+  Aprendo una riga leggi l'inizio della descrizione e i criteri di accettazione, senza immagini né commenti.
 - **Le tue PR per repo**: cosa hai aperto e completato in 2 settimane, 1 mese o 3 mesi.
 
 "Copia riepilogo" mette negli appunti un testo pronto per lo sprint. Premi `?` per le scorciatoie da tastiera.
@@ -28,18 +29,6 @@ Non ne hai ancora una? Segui [PROVA-CON-DATI-VERI.md](PROVA-CON-DATI-VERI.md).
 
 Il token resta nel container e non arriva mai al browser. `.env` è escluso da git e dall'immagine.
 
-## Collegare Claude
-
-La dashboard è anche un server MCP in sola lettura: Claude vede le stesse priorità della pagina, mai il token.
-Con la dashboard avviata, per Claude Code:
-
-    claude mcp add --transport http --scope user ado-dashboard http://localhost:8080/mcp
-
-Poi, in una nuova sessione, chiedi per esempio "cosa tocca a me oggi?" o "riassumi lo sprint corrente".
-Strumenti: `tocca_a_me`, `attivita`, `pull_request`. Per scollegarla: `claude mcp remove ado-dashboard --scope user`.
-
-Titoli, nomi e stati che Claude legge vengono inviati ad Anthropic: con dati aziendali verifica che sia permesso.
-
 ## Opzionale: Docker in una VM Linux
 
 Serve solo se non puoi installare Docker sul tuo PC. Clona il repo e avvia la dashboard nella VM:
@@ -52,7 +41,7 @@ La porta resta chiusa verso la rete, quindi dal tuo PC apri un tunnel SSH e lasc
 
     ssh -N -L 8080:127.0.0.1:8080 utente@indirizzo-vm
 
-Poi apri http://localhost:8080 sul PC. Anche Claude si collega da lì, con lo stesso indirizzo.
+Poi apri http://localhost:8080 sul PC.
 Il file `.env` va creato nella VM: `chmod 600 .env` lo rende leggibile solo a te.
 Con WSL di solito il tunnel non serve.
 
@@ -63,7 +52,9 @@ Con WSL di solito il tunnel non serve.
 - Le review assegnate a un gruppo, e non a te per nome, non compaiono.
 - Le PR abbandonate non compaiono.
 - La pagina rilegge i dati ogni 5 minuti mentre è visibile e quando ci torni; "Aggiorna" lo fa subito.
-  Non c'è un database: tra una lettura e l'altra restano in memoria per 2 minuti.
+- "Notifiche" ti avvisa quando i controlli di una tua PR falliscono o passano tutti. La scheda deve restare aperta,
+  anche in secondo piano: con le notifiche attive rilegge i dati ogni 2 minuti.
+- Non c'è un database: tra una lettura e l'altra i dati restano in memoria per 90 secondi.
 - Le soglie dei segnali (per esempio "PR ferma da 5 giorni") sono in cima a `app/dashboard.py`.
 
 ## Test

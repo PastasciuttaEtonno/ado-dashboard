@@ -20,6 +20,7 @@ RELATIONS = {
     "System.LinkTypes.Related": "related",
 }
 BUILD_POLICY = "0609b952-1397-4640-95ec-e00a01b2c241"  # tipo di regola "Build", uguale ovunque
+STATUS_POLICY = "cbdc66da-9728-4af8-aada-9a5a32e4a226"  # tipo di regola "Status": attende un esito esterno
 BRIEF = ["System.Id", "System.Title", "System.TeamProject", "System.WorkItemType", "System.State"]
 
 
@@ -52,19 +53,39 @@ def current_sprints(node, today, parent=""):
     return found
 
 
-def failed_checks(policies, statuses):
-    """I nomi di build e controlli falliti. Revisori e commenti sono regole, non controlli."""
-    names = []
+def check_results(policies, statuses):
+    """Esito di build e controlli esterni: (stato, nomi dei falliti).
+
+    Lo stato è failed, pending, passed oppure none se la PR non ha controlli.
+    Revisori e commenti sono regole, non controlli.
+    """
+    failed, pending, passed = [], False, False
     for p in policies:
-        c = p["configuration"]
-        if (c["type"]["id"].lower() == BUILD_POLICY and c.get("isEnabled", True)
-                and p.get("status") in ("rejected", "broken")):
-            names.append((c.get("settings") or {}).get("displayName") or "Build")
+        c, status = p["configuration"], p.get("status")
+        type_, settings = c["type"]["id"].lower(), c.get("settings") or {}
+        if not c.get("isEnabled", True):
+            continue
+        if type_ == BUILD_POLICY:
+            if status in ("rejected", "broken"):
+                failed.append(settings.get("displayName") or "Build")
+            elif status == "approved":
+                passed = True
+            elif status == "running" or (status == "queued" and not settings.get("manualQueueOnly")):
+                pending = True  # una build solo manuale può restare in coda per sempre
+        elif type_ == STATUS_POLICY and status in ("queued", "running"):
+            pending = True
     latest = {}  # lo stesso controllo può pubblicare più esiti: vale l'ultimo
     for s in sorted(statuses, key=lambda s: (s.get("iterationId") or 0, s["id"])):
         latest[s["context"].get("genre"), s["context"]["name"]] = s.get("state")
-    names += [name for (_, name), state in latest.items() if state in ("failed", "error")]
-    return list(dict.fromkeys(names))
+    for (_, name), state in latest.items():
+        if state in ("failed", "error"):
+            failed.append(name)
+        elif state == "succeeded":
+            passed = True
+        elif state != "notApplicable":
+            pending = True
+    state = "failed" if failed else "pending" if pending else "passed" if passed else "none"
+    return state, list(dict.fromkeys(failed))
 
 
 def plural(n, one, many):
@@ -178,6 +199,7 @@ class Builder:
             "closed": p.get("closedDate"),
             "blockers": [r["displayName"] for r in people if r.get("vote", 0) < 0],
             "items": [],
+            "checks": "none",
             "failed": [],
             "url": f"{self.c.base}/{quote(project, safe='')}/_git/{quote(repo['name'], safe='')}"
                    f"/pullrequest/{p['pullRequestId']}",
@@ -185,12 +207,12 @@ class Builder:
 
     async def checks(self, p):
         try:
-            return failed_checks(*await asyncio.gather(self.c.pr_policies(p), self.c.pr_statuses(p)))
+            return check_results(*await asyncio.gather(self.c.pr_policies(p), self.c.pr_statuses(p)))
         except AdoError as e:
             warning = f"Controlli delle PR non caricati: {e}"
             if warning not in self.warnings:
                 self.warnings.append(warning)
-            return []
+            return "unknown", []
 
     async def pull_requests(self, me):
         since = self.now - timedelta(days=self.days)
@@ -211,8 +233,8 @@ class Builder:
         prs = {p["pullRequestId"]: self.pr(p, me) for p in mine + review}
         for p, ids in zip(mine, linked):
             prs[p["pullRequestId"]]["items"] = ids
-        for p, names in zip(opened, await asyncio.gather(*(self.checks(p) for p in opened))):
-            prs[p["pullRequestId"]]["failed"] = names
+        for p, (state, names) in zip(opened, await asyncio.gather(*(self.checks(p) for p in opened))):
+            prs[p["pullRequestId"]].update(checks=state, failed=names)
         order = lambda ps, key: [p["pullRequestId"] for p in sorted(ps, key=lambda p: p[key])]
         return prs, {
             "open": order(opened, "creationDate"),

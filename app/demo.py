@@ -62,6 +62,26 @@ PRS = [
 FAILED_BUILD = {881: "Test web-app", 868: "Test payments-api"}
 FAILED_STATUS = {868: "copertura"}
 
+D, R, A = "System.Description", "Microsoft.VSTS.TCM.ReproSteps", "Microsoft.VSTS.Common.AcceptanceCriteria"
+TEXTS = {
+    380: {D: "<div>Permettere ai clienti di pagare senza carta, partendo dal bonifico istantaneo.</div>"},
+    400: {D: "<div>Come cliente voglio pagare con bonifico istantaneo, così l'ordine parte subito.</div>",
+          A: "<ul><li>Il pagamento è confermato entro 10 secondi</li><li>Se la banca non risponde, l'ordine resta "
+             "in attesa</li><li>Il cliente riceve una mail di conferma</li></ul>"},
+    412: {D: "<div>Oggi un IBAN sbagliato arriva fino alla banca e torna indietro dopo ore.</div><div><br></div>"
+             "<div>Controllare l'IBAN <b>prima</b> dell'invio, sia nel form sia nel server:</div>"
+             "<ul><li>lunghezza corretta per il paese</li><li>cifre di controllo valide</li><li>spazi e minuscole "
+             "accettati e normalizzati</li><li>paesi fuori dall'area SEPA rifiutati</li></ul>"
+             "<div>Il controllo del server è quello che conta: il form serve solo ad avvisare prima.</div>"
+             "<div>Gli IBAN di prova sono nella pagina del progetto.</div>",
+          A: "<ol><li>Con un IBAN non valido il bonifico non parte</li><li>L'errore indica cosa correggere</li>"
+             "<li>I test coprono almeno cinque paesi</li></ol>"},
+    415: {R: "<ol><li>Apri il riepilogo dell'ordine e conferma il pagamento</li><li>Ricarica la pagina prima della "
+             "conferma</li><li>Controlla l'estratto conto: ci sono due addebiti</li></ol><div><img src='x'></div>"
+             "<div>Atteso: un solo addebito.</div>"},
+    421: {D: "<p>Il cliente può caricare una foto JPG o PNG fino a 5 MB dal proprio profilo.</p>"},
+}
+
 
 def demo_transport():
     now = datetime.now(timezone.utc)
@@ -114,6 +134,12 @@ def demo_transport():
             return httpx.Response(200, json={"workItems": [{"id": r[0]} for r in ITEMS if r[4]]})
         if path == "_apis/wit/workitemsbatch":
             value = [item(r, "$expand" in body) for r in ITEMS if r[0] in body["ids"]]
+        elif m := re.fullmatch(r"_apis/wit/workitems/(\d+)", path):
+            row = next((r for r in ITEMS if r[0] == int(m[1])), None)
+            if row:
+                out = item(row, False)
+                out["fields"] |= TEXTS.get(row[0], {})
+                return httpx.Response(200, json=out)
         elif path.endswith("/classificationnodes/Iterations"):
             day = lambda d: (now + timedelta(days=d)).strftime("%Y-%m-%dT00:00:00Z")
             return httpx.Response(200, json={"name": "Negozio online", "children": [
