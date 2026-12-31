@@ -37,7 +37,6 @@ def test_tasks_prs_and_links_are_joined():
     assert sorted(task["prs"]) == [871, 874]
     assert task["path"] == [380, 385, 400]
     assert {w["id"]: w["closed"] for w in task["links"]["child"]} == {440: True, 441: False}
-    # PR completata: mostra la task anche se è chiusa e quindi non è in elenco
     assert [w["id"] for w in data["prs"][860]["items"]] == [391]
 
 
@@ -55,8 +54,8 @@ def test_attention():
     assert reasons[874][0] == 2
     assert reasons[415][1].startswith("Scaduta")
     assert reasons[421][1].startswith("In corso ma ferma")
-    assert 879 not in reasons  # bozza
-    assert 380 not in reasons  # un Epic con figli non è "fermo"
+    assert 879 not in reasons
+    assert 380 not in reasons
 
 
 def test_missing_code_scope_keeps_tasks():
@@ -107,15 +106,14 @@ def test_large_batches_and_only_reads():
 def test_path_climbs_through_items_of_other_people():
     data = build()
     paths = {t["id"]: t["path"] for t in data["tasks"]}
-    assert paths[421] == [381, 386, 401]  # Task sotto una User Story
-    assert paths[430] == [381, 386]       # Bug direttamente sotto una Feature
+    assert paths[421] == [381, 386, 401]
+    assert paths[430] == [381, 386]
     assert paths[380] == paths[425] == []
     assert data["nodes"][381]["assignee"] == "Anna Conti"
-    assert 400 not in data["nodes"]       # è mia e attiva: sta già tra le attività
+    assert 400 not in data["nodes"]
 
 
 def relink(parents):
-    """Sostituisce i padri nella risposta demo; un padre None non viene restituito."""
     demo = demo_transport()
 
     def override(r):
@@ -135,16 +133,16 @@ def test_path_survives_loops_and_missing_parents():
     data = build(override=relink({381: 401, 415: 999}))
     paths = {t["id"]: t["path"] for t in data["tasks"]}
     assert paths[421] == [381, 386, 401] or len(paths[421]) == len(set(paths[421]))
-    assert paths[415] == []  # il padre 999 non esiste o non è accessibile
+    assert paths[415] == []
 
 
 def test_whose_turn():
     turns = {}
     for a in build()["attention"]:
         turns.setdefault(a["turn"], set()).add(a["id"])
-    assert turns["others"] == {871}                 # la mia PR in review
-    assert {868, 876, 874, 873, 877, 415} <= turns["me"]  # da correggere, completare, revisionare
-    assert 879 not in turns["me"] | turns["others"]  # la bozza non aspetta nessuno
+    assert turns["others"] == {871}
+    assert {868, 876, 874, 873, 877, 415} <= turns["me"]
+    assert 879 not in turns["me"] | turns["others"]
 
 
 def test_current_sprint_marks_only_its_items():
@@ -160,7 +158,7 @@ def test_current_sprints_boundaries_and_nesting():
     root = {"name": "P", "children": [
         node("R1", "12-01", "12-31", node("S1", "12-01", "12-14"), node("S2", "12-15", "12-28")),
         {"name": "Senza date"}]}
-    assert current_sprints(root, "2026-12-14") == {"P\\R1\\S1": "2026-12-14"}  # ultimo giorno incluso
+    assert current_sprints(root, "2026-12-14") == {"P\\R1\\S1": "2026-12-14"}
     assert current_sprints(root, "2026-12-15") == {"P\\R1\\S2": "2026-12-28"}
     assert current_sprints(root, "2026-12-30") == {"P\\R1": "2026-12-31"}
     assert current_sprints(root, "2027-01-05") == {}
@@ -190,7 +188,7 @@ def test_check_results():
         ([rule("approved")], [status(1, "pending")], ("pending", [])),
         ([rule("approved")], [status(1, "notApplicable")], ("passed", [])),
         ([rule("running")], [status(1, "failed")], ("failed", ["lint"])),
-        ([], [status(2, "succeeded"), status(1, "failed")], ("passed", [])),  # vale l'ultimo
+        ([], [status(2, "succeeded"), status(1, "failed")], ("passed", [])),
         ([], [status(1, "succeeded"), status(2, "error", 2)], ("failed", ["lint"])),
     ]:
         assert check_results(policies, statuses) == expected

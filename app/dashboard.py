@@ -1,4 +1,3 @@
-"""Trasforma le risposte di Azure DevOps nei soli dati che la pagina mostra."""
 import asyncio
 import re
 from datetime import datetime, timedelta
@@ -7,9 +6,9 @@ from urllib.parse import quote, unquote
 from .ado import AdoError
 
 MAX_ITEMS = 5000
-PR_OLD_DAYS = 5       # una mia PR aperta da almeno N giorni
-REVIEW_OLD_DAYS = 3   # una review che mi aspetta da almeno N giorni
-TASK_STALE_DAYS = 10  # in corso senza modifiche da N giorni (esclusi Epic, Story ecc. con figli)
+PR_OLD_DAYS = 5
+REVIEW_OLD_DAYS = 3
+TASK_STALE_DAYS = 10
 DUE_SOON_DAYS = 3
 
 GROUPS = {"Proposed": "todo", "InProgress": "doing", "Resolved": "doing"}
@@ -20,7 +19,7 @@ RELATIONS = {
     "System.LinkTypes.Related": "related",
 }
 BUILD_POLICY = "0609b952-1397-4640-95ec-e00a01b2c241"  # tipo di regola "Build", uguale ovunque
-STATUS_POLICY = "cbdc66da-9728-4af8-aada-9a5a32e4a226"  # tipo di regola "Status": attende un esito esterno
+STATUS_POLICY = "cbdc66da-9728-4af8-aada-9a5a32e4a226"
 BRIEF = ["System.Id", "System.Title", "System.TeamProject", "System.WorkItemType", "System.State"]
 
 
@@ -37,10 +36,6 @@ def links_of(w):
 
 
 def current_sprints(node, today, parent=""):
-    """Gli sprint che contengono `today`, come {percorso: ultimo giorno}.
-
-    Se è in corso anche un livello superiore (per esempio una release), conta solo il più interno.
-    """
     path = f"{parent}\\{node['name']}" if parent else node["name"]
     found = {}
     for child in node.get("children") or []:
@@ -54,11 +49,6 @@ def current_sprints(node, today, parent=""):
 
 
 def check_results(policies, statuses):
-    """Esito di build e controlli esterni: (stato, nomi dei falliti).
-
-    Lo stato è failed, pending, passed oppure none se la PR non ha controlli.
-    Revisori e commenti sono regole, non controlli.
-    """
     failed, pending, passed = [], False, False
     for p in policies:
         c, status = p["configuration"], p.get("status")
@@ -74,7 +64,7 @@ def check_results(policies, statuses):
                 pending = True  # una build solo manuale può restare in coda per sempre
         elif type_ == STATUS_POLICY and status in ("queued", "running"):
             pending = True
-    latest = {}  # lo stesso controllo può pubblicare più esiti: vale l'ultimo
+    latest = {}
     for s in sorted(statuses, key=lambda s: (s.get("iterationId") or 0, s["id"])):
         latest[s["context"].get("genre"), s["context"]["name"]] = s.get("state")
     for (_, name), state in latest.items():
@@ -137,7 +127,6 @@ class Builder:
             )
         light = await self.c.work_items(ids, BRIEF)
         await self.load_states(light)
-        # Uno stato senza categoria resta visibile: meglio una task in più che una nascosta.
         active = [w["id"] for w in light
                   if self.state_of(w).get("category", "InProgress") in GROUPS]
         items, sprints = await asyncio.gather(
@@ -156,9 +145,8 @@ class Builder:
                 **self.brief(w),
                 "project": f["System.TeamProject"],
                 "group": GROUPS.get(self.state_of(w).get("category"), "doing"),
-                # Il primo livello è il progetto stesso: vuol dire "nessuno sprint".
                 "sprint": f.get("System.IterationPath", "").partition("\\")[2].rsplit("\\", 1)[-1],
-                "sprintEnd": sprints.get(f.get("System.IterationPath")),  # solo se in corso
+                "sprintEnd": sprints.get(f.get("System.IterationPath")),
                 "changed": f["System.ChangedDate"],
                 "due": due.astimezone(self.now.tzinfo).date().isoformat() if due else None,
                 "parent": next(iter(links.pop("parent")), None),
@@ -243,11 +231,6 @@ class Builder:
         }
 
     async def ancestors(self, tasks):
-        """Risale l'albero del backlog, un livello alla volta, fino agli elementi senza padre.
-
-        In Azure DevOps ogni elemento ha al massimo un padre. I livelli dipendono dal processo
-        (Agile, Scrum, Basic, CMMI o personalizzato), quindi si seguono solo i collegamenti.
-        """
         parent = {t["id"]: t["parent"] for t in tasks}
         nodes = {}
         level = {i for i in parent.values() if i} - parent.keys()
@@ -255,7 +238,7 @@ class Builder:
             while level:
                 items = await self.c.work_items(level)
                 await self.load_states(items)
-                parent.update(dict.fromkeys(level))  # anche quelli eliminati o non accessibili
+                parent.update(dict.fromkeys(level))
                 for w in items:
                     who = w["fields"].get("System.AssignedTo") or {}
                     nodes[w["id"]] = {**self.brief(w), "assignee": who.get("displayName")}
@@ -269,11 +252,10 @@ class Builder:
             while (i in nodes or i in mine) and i not in path and i != t["id"]:
                 path.append(i)
                 i = parent.get(i)
-            t["path"] = path[::-1]  # dalla cima (di solito l'Epic) fino al padre diretto
+            t["path"] = path[::-1]
         return nodes
 
     async def connect(self, tasks, prs, me):
-        """Unisce i collegamenti dichiarati sulle task e sulle PR, nei due versi."""
         by_id = {t["id"]: t for t in tasks}
         for p in prs.values():
             for i in p["items"]:
@@ -285,7 +267,7 @@ class Builder:
             *(self.c.pull_request(i) for i in missing), return_exceptions=True
         ):
             if isinstance(found, AdoError):
-                continue  # PR eliminata o in un repo non accessibile
+                continue
             if isinstance(found, BaseException):
                 raise found
             prs[found["pullRequestId"]] = self.pr(found, me)

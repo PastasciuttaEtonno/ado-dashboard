@@ -1,5 +1,3 @@
-// Caricato nell'head, prima della pagina, così non si vede un lampo del tema sbagliato.
-// Senza una scelta salvata si segue il tema del sistema.
 {
   const root = document.documentElement;
   const system = matchMedia("(prefers-color-scheme: dark)");

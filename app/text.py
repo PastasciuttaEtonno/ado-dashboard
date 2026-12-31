@@ -1,4 +1,3 @@
-"""Descrizione e criteri di un'attività come testo semplice: l'HTML di Azure DevOps non arriva alla pagina."""
 import re
 from html.parser import HTMLParser
 
@@ -17,9 +16,9 @@ class _Plain(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.out = ""
-        self.lists = []  # per ogni elenco aperto: None se puntato, altrimenti l'ultimo numero
+        self.lists = []
         self.skip = 0
-        self.bullet = False  # punto elenco appena scritto: il testo resta sulla stessa riga
+        self.bullet = False
 
     def newline(self, count=1):
         if self.out and not self.bullet:
@@ -86,12 +85,10 @@ def plain(html):
 
 
 def sections(work_item):
-    """Le sezioni non vuote, nell'ordine in cui servono."""
     formats = work_item.get("multilineFieldsFormat") or {}
     out = []
     for field, title in FIELDS:
         raw = work_item["fields"].get(field) or ""
-        # I campi scritti in Markdown sono già testo leggibile.
         text = raw.strip() if str(formats.get(field)).lower() == "markdown" else plain(raw)
         if len(text) > MAX_CHARS:
             text = text[:MAX_CHARS].rstrip() + "…"

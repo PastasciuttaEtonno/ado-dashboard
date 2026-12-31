@@ -1,13 +1,13 @@
 const $ = (id) => document.getElementById(id);
 const DAY = 86400000;
-const MAX_LINES = 6; // righe disegnate per ogni repo
+const MAX_LINES = 6;
 const STATUS = {
   completed: "Completata", approved: "Approvata", waiting: "In review",
   draft: "Bozza", changes: "Da modificare", conflicts: "Conflitti",
 };
 const n = (count, one, many) => `${count}\u00a0${count === 1 ? one : many}`;
 const date = (v) => new Date(v).toLocaleDateString("it-IT", { day: "numeric", month: "short" });
-const opened = new Map(); // dettagli aperti o chiusi a mano, da mantenere dopo un aggiornamento
+const opened = new Map();
 let data = null;
 let request = 0;
 
@@ -32,7 +32,6 @@ function details(key, label, attrs, ...children) {
   return d;
 }
 
-// Mostra i primi elementi e richiude gli altri, così la pagina non cresce con il lavoro assegnato.
 function capped(key, max, nodes, wrap = (x) => x) {
   if (nodes.length <= max + 1) return [wrap(nodes)];
   const rest = nodes.length - max;
@@ -68,27 +67,23 @@ const prList = (ids) => el("span", { class: "pr-list" }, ids.map(prLine));
 
 const signal = (kind, id) => data.attention.find((a) => a.kind === kind && a.id === id);
 
-// Il colore di una PR è il suo stato. Per le task è colorata solo la scadenza superata.
 const tone = (a) => a.kind === "PR" ? (data.prs[a.id].failed.length ? "s-conflicts" : `s-${data.prs[a.id].status}`) : a.level === 0 ? "s-conflicts" : "";
 
-// Le task con il segnale più urgente (proprio o di una loro PR) vanno in cima.
 function rank(t) {
   const signals = [signal("Item", t.id), ...t.prs.map((id) => signal("PR", id))].filter(Boolean);
   if (signals.length) return Math.min(...signals.map((a) => a.level));
   return t.prs.some((id) => !data.prs[id].closed) ? 3 : 4;
 }
 
-// Epic, Feature e User Story di solito non hanno PR proprie: mostra a che punto sono i figli.
 const progress = (children) => children.length ? el("span", { class: "soft" },
   `${children.filter((w) => w.closed).length} di ${children.length} attività figlie concluse`) : "";
 
-const MAX_PRS = 3; // PR sempre visibili sotto ogni attività; le altre nel dettaglio
+const MAX_PRS = 3;
 
 const item = (id) => data.tasks.find((t) => t.id === id) ?? data.nodes[id];
 const typeIcon = (w) => icon(TYPE_ICON[w.type] ?? "item");
 const idLink = (w) => link(w, String(w.id), { class: "id", title: `Apri ${w.type} ${w.id} in Azure DevOps` });
 
-// Il percorso nel backlog, dalla cima fino al padre diretto. Ogni livello è un link.
 const pathLine = (t) => t.path.length ? el("span", { class: "path small" }, t.path.map(item).map((w) =>
   el("span", { class: "step" }, typeIcon(w), link(w, w.title, { title: `${w.type} ${w.id}, ${w.state}` })))) : null;
 
@@ -109,8 +104,7 @@ function head(t, inTree) {
   ] };
 }
 
-// Il testo dell'attività si legge solo aprendola; dopo un aggiornamento resta visibile mentre si rilegge.
-const texts = new Map(); // id -> { sections, at }
+const texts = new Map();
 
 function textBlock(id) {
   const box = el("div", { class: "text" });
@@ -151,7 +145,6 @@ function textBlock(id) {
   return { box, show };
 }
 
-// Aggiunge il testo a un <details>, da leggere la prima volta che si apre.
 function withText(id, build) {
   const text = textBlock(id);
   const d = build(text.box);
@@ -173,7 +166,6 @@ function taskRow(t, inTree = false) {
       el("ul", {}, linked.map(childLine))) : null)));
 }
 
-// Come nel backlog: gli elementi superiori fanno da rami, anche quando sono assegnati ad altri.
 function tree(tasks, showAll) {
   const shown = new Map(tasks.map((t) => [t.id, t]));
   const nodes = new Map();
@@ -207,7 +199,6 @@ function tree(tasks, showAll) {
     ] };
     const drawn = new Set(node.children.map((c) => c.id));
     const others = t ? [...t.links.child.filter((c) => !drawn.has(c.id)), ...t.links.related] : [];
-    // Aperto se dentro c'è qualcosa in corso; i rami solo da iniziare restano chiusi.
     return details(`${showAll ? "s" : "n"}${node.id}`, cells, { class: "row", open: showAll || node.doing > 0 },
       el("div", { class: "children" },
         withText(node.id, (text) => details(`d${node.id}`, "Leggi il testo", { class: "others small" }, text)),
@@ -229,10 +220,9 @@ function matches(t, words) {
 }
 
 const TYPE_ORDER = ["Epic", "Feature", "User Story", "Product Backlog Item", "Requirement", "Issue", "Task", "Bug"];
-const picked = new Set(); // tipi scelti; vuoto = tutti
+const picked = new Set();
 
 let sprintOnly = localStorage.getItem("sprint") === "1";
-// Senza uno sprint in corso il filtro non c'è, e non deve nascondere nulla.
 const inScope = () => {
   const current = data.tasks.filter((t) => t.sprintEnd);
   return sprintOnly && current.length ? current : data.tasks;
@@ -286,12 +276,10 @@ const syncView = () => document.querySelectorAll("#view button").forEach((b) =>
 
 function renderWork() {
   const words = $("search").value.toLowerCase().split(/\s+/).filter(Boolean);
-  // L'ordine è stabile: a parità di urgenza resta prima la task modificata più di recente.
   const scope = inScope();
   const filtered = picked.size > 0 || scope !== data.tasks;
   const tasks = scope.filter((t) => !picked.size || picked.has(t.type)).map((t) => [rank(t), t]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
   const attached = new Set(data.tasks.flatMap((t) => t.prs));
-  // Con un filtro si guardano solo le attività: le PR senza attività non hanno tipo né sprint.
   const loose = filtered ? [] : data.open.filter((id) => !attached.has(id));
   if (words.length) {
     const found = tasks.filter((t) => matches(t, words));
@@ -341,8 +329,7 @@ function renderLanes() {
   }
   const lanes = [...repos].sort((a, b) => b[1].length - a[1].length).map(([key, prs]) => {
     const time = (p) => [new Date(p.created).getTime(), p.closed ? new Date(p.closed).getTime() : end];
-    const lines = []; // intervalli già occupati in ogni riga della corsia
-    // Le PR aperte, poi le completate più recenti: sono le prime a trovare posto.
+    const lines = [];
     const ordered = [...prs].sort((a, b) => !!a.closed - !!b.closed || time(b)[1] - time(a)[1] || time(a)[0] - time(b)[0]);
     const bars = ordered.map((p) => {
       const [from, to] = time(p).map(at);
@@ -362,7 +349,6 @@ function renderLanes() {
       });
     });
     const hidden = bars.filter((b) => !b).length;
-    // Dalla più recente, secondo la data mostrata: chiusura, oppure apertura se è ancora aperta.
     const shownDate = (p) => new Date(p.closed ?? p.created);
     const byDate = [...prs].sort((a, b) => shownDate(b) - shownDate(a));
     const done = prs.filter((p) => p.closed).length;
@@ -422,7 +408,6 @@ function notices(error) {
   $("notices").replaceChildren(...list.map(([text, cls]) => el("p", { class: cls }, text)));
 }
 
-// Segue il filtro "Sprint corrente"; ricerca e tipo servono solo a guardare, non a riferire.
 function summary() {
   const pr = (id) => `- ${data.prs[id].title} (${data.prs[id].repo}, PR ${id})`;
   const part = (title, lines) => (lines.length ? [`${title}:`, ...lines, ""] : []);
@@ -442,16 +427,15 @@ function summary() {
   ].join("\n").trim();
 }
 
-// Notifiche: a ogni lettura confronta i controlli delle tue PR con quelli della lettura precedente.
 const canNotify = "Notification" in window;
 let notifyOn = canNotify && Notification.permission === "granted" && localStorage.getItem("notify") === "1";
-let lastChecks = null; // id della PR -> { state, failed }; la prima lettura fa solo da confronto
+let lastChecks = null;
 
 function checkChanges() {
   const now = new Map(), changes = [];
   for (const id of data.open) {
     const p = data.prs[id], before = lastChecks?.get(id);
-    if (p.checks === "unknown") { // esito non letto: resta valido quello di prima
+    if (p.checks === "unknown") {
       if (before) now.set(id, before);
       continue;
     }
@@ -474,7 +458,7 @@ function notify(title, body, tag, url) {
   try {
     const n = new Notification(title, { body, tag });
     n.onclick = () => { url ? window.open(url, "_blank", "noopener") : window.focus(); n.close(); };
-  } catch { /* alcuni browser per telefono non le permettono da una pagina */ }
+  } catch {}
 }
 
 function syncNotify() {
@@ -553,10 +537,8 @@ $("notify").addEventListener("click", async () => {
 });
 syncNotify();
 
-// Dati nuovi ogni 5 minuti mentre la pagina è visibile e quando ci torni.
-// Con le notifiche attive ogni 2 minuti, anche con la scheda in secondo piano.
 function tick(minutes) {
-  if (Date.now() - lastLoad >= minutes * 60000 - 5000) load(); // 5 secondi di margine sul timer
+  if (Date.now() - lastLoad >= minutes * 60000 - 5000) load();
 }
 setInterval(() => { if (notifyOn) tick(2); else if (!document.hidden) tick(5); }, 60000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) tick(2); });

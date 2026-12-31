@@ -22,7 +22,7 @@ ORG = os.environ.get("ADO_ORG", "").strip()
 PAT = os.environ.get("ADO_PAT", "").strip()
 TZ = ZoneInfo(os.environ.get("TZ") or "Europe/Rome")
 DEMO = not ORG and not PAT
-CACHE_SECONDS = 90  # meno dei 2 minuti con cui la pagina rilegge per le notifiche
+CACHE_SECONDS = 90
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 # Solo localhost: impedisce a un sito esterno di leggere la dashboard via DNS rebinding.
@@ -70,7 +70,6 @@ def failure(e):
 
 @app.get("/api/items/{id_}/text")
 async def item_text(id_: int = PathParam(ge=1)):
-    """Letto solo quando si apre una riga, così la pagina non si appesantisce."""
     if error := not_configured():
         return error
     try:

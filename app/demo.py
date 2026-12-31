@@ -1,7 +1,3 @@
-"""Finto Azure DevOps: risponde agli stessi URL delle API vere, con dati inventati.
-
-Così la modalità demo passa dallo stesso codice usato con un'organizzazione reale.
-"""
 import json
 import re
 from datetime import datetime, timedelta, timezone
@@ -15,7 +11,6 @@ LUCA = {"id": "luca", "displayName": "Luca Ferri"}
 STATES = [("New", "Proposed"), ("Active", "InProgress"), ("Resolved", "Resolved"),
           ("Closed", "Completed"), ("Removed", "Removed")]
 
-# id, tipo, titolo, stato, assegnata a me, giorni dall'ultima modifica, scadenza tra N giorni, padre
 ITEMS = [
     (380, "Epic", "Pagamenti senza carta", "Active", True, 21, None, None),
     (385, "Feature", "Bonifici", "Active", True, 9, None, 380),
@@ -36,7 +31,6 @@ ITEMS = [
     (440, "Task", "Scrivere i test sull'IBAN estero", "Closed", False, 3, None, 412),
     (441, "Task", "Messaggi d'errore IBAN tradotti", "Active", False, 1, None, 412),
 ]
-# Le attività non elencate sono nello sprint in corso (14); None = nessuno sprint.
 SPRINTS = {380: None, 381: None, 385: None, 386: None, 405: 15, 425: 15, 430: 15}
 # id, titolo, repo, autore, aperta N giorni fa, chiusa N giorni fa, merge, bozza, voti, task
 PRS = [
@@ -58,7 +52,6 @@ PRS = [
     (877, "Rotazione dei certificati", "infra", LUCA, 1, None, "succeeded", False, [(ME, 0)], []),
 ]
 
-# PR con una build o un controllo esterno fallito
 FAILED_BUILD = {881: "Test web-app", 868: "Test payments-api"}
 FAILED_STATUS = {868: "copertura"}
 
@@ -161,7 +154,7 @@ def demo_transport():
                 "isEnabled": True, "type": {"id": type_}, "settings": {"displayName": name}}}
             value = [rule("0609b952-1397-4640-95ec-e00a01b2c241",
                           "rejected" if id_ in FAILED_BUILD else "approved", FAILED_BUILD.get(id_, "Test")),
-                     rule("fa4e907d-c16b-4a4c-9dfa-4906e5d171dd", "rejected")]  # revisori mancanti
+                     rule("fa4e907d-c16b-4a4c-9dfa-4906e5d171dd", "rejected")]
         elif m := re.search(r"/pullRequests/(\d+)/statuses$", path):
             value = [{"id": 1, "state": "failed", "context": {"name": FAILED_STATUS[int(m[1])], "genre": "qualita"}}
                      ] if int(m[1]) in FAILED_STATUS else []

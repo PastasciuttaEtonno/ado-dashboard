@@ -1,4 +1,3 @@
-"""Client in sola lettura per le API REST di Azure DevOps Services."""
 import asyncio
 from urllib.parse import quote
 
@@ -8,7 +7,7 @@ API = "7.1"
 
 
 class AdoError(Exception):
-    """Errore con un messaggio già adatto all'utente."""
+    pass
 
 
 class AdoAuthError(AdoError):
@@ -62,7 +61,6 @@ class AdoClient:
             raise AdoAuthError("Token non riconosciuto. Controlla ADO_PAT nel file .env.")
         return {"id": user["id"], "name": name}
 
-    # --- Work item ---
 
     async def my_work_item_ids(self, limit):
         query = (
@@ -73,7 +71,6 @@ class AdoClient:
         return [w["id"] for w in data["workItems"]]
 
     async def work_items(self, ids, fields=None):
-        """Dettagli a blocchi di 200. Senza `fields` include anche le relazioni."""
         ids = list(ids)
         extra = {"fields": fields} if fields else {"$expand": "Relations"}
         pages = await asyncio.gather(*(
@@ -93,12 +90,10 @@ class AdoClient:
         return {s["name"]: s for s in data["value"]}
 
     async def iterations(self, project):
-        """L'albero degli sprint del progetto, con le date."""
         return await self._call(
             "GET", f"{quote(project, safe='')}/_apis/wit/classificationnodes/Iterations", {"$depth": 10}
         )
 
-    # --- Pull request ---
 
     async def _pr_pages(self, prefix, criteria):
         out = []
@@ -118,7 +113,6 @@ class AdoClient:
         except AdoAuthError:
             raise
         except AdoError:
-            # La ricerca su tutta l'organizzazione non è disponibile: un progetto alla volta.
             data = await self._call("GET", "_apis/projects", {"$top": 1000})
             pages = await asyncio.gather(*(
                 self._pr_pages(f"{quote(p['id'])}/", criteria) for p in data["value"]
@@ -138,7 +132,6 @@ class AdoClient:
         return [int(w["id"]) for w in data["value"]]
 
     async def pr_policies(self, pr):
-        """Le regole del branch valutate sulla PR (build di verifica, revisori, ...)."""
         project = pr["repository"]["project"]["id"]
         data = await self._call(
             "GET", f"{quote(project)}/_apis/policy/evaluations",
@@ -148,7 +141,6 @@ class AdoClient:
         return data["value"]
 
     async def pr_statuses(self, pr):
-        """Gli esiti pubblicati sulla PR da servizi esterni (per esempio analisi del codice)."""
         repo = pr["repository"]
         data = await self._call(
             "GET",
