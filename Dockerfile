@@ -14,7 +14,7 @@ CMD ["python", "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests"]
 
 FROM base AS app
 # pip serve solo per costruire l'immagine
-RUN pip uninstall -y --root-user-action=ignore pip && rm -rf /usr/local/lib/python3.13/ensurepip
+RUN pip uninstall -y --root-user-action=ignore pip && rm -rf /usr/local/lib/python3.*/ensurepip
 USER nobody
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=3s CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/healthz')"]
