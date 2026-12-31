@@ -40,6 +40,22 @@ Strumenti: `tocca_a_me`, `attivita`, `pull_request`. Per scollegarla: `claude mc
 
 Titoli, nomi e stati che Claude legge vengono inviati ad Anthropic: con dati aziendali verifica che sia permesso.
 
+## Opzionale: Docker in una VM Linux
+
+Serve solo se non puoi installare Docker sul tuo PC. Clona il repo e avvia la dashboard nella VM:
+
+    git clone https://github.com/PastasciuttaEtonno/ado-dashboard.git
+    cd ado-dashboard
+    docker compose up -d --build
+
+La porta resta chiusa verso la rete, quindi dal tuo PC apri un tunnel SSH e lascialo attivo:
+
+    ssh -N -L 8080:127.0.0.1:8080 utente@indirizzo-vm
+
+Poi apri http://localhost:8080 sul PC. Anche Claude si collega da lì, con lo stesso indirizzo.
+Il file `.env` va creato nella VM: `chmod 600 .env` lo rende leggibile solo a te.
+Con WSL di solito il tunnel non serve.
+
 ## Da sapere
 
 - "Attiva" dipende dalla categoria dello stato: *Proposed* è "da iniziare", *In Progress* e
