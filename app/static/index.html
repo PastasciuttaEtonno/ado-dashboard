@@ -12,6 +12,7 @@
 <svg hidden>
   <symbol id="i-pr" viewBox="0 0 16 16"><circle cx="4" cy="3.5" r="1.75"/><circle cx="4" cy="12.5" r="1.75"/><circle cx="12" cy="12.5" r="1.75"/><path d="M4 5.25v5.5M12 10.75V6a2 2 0 0 0-2-2H7.5M9.5 1.75 7.25 4 9.5 6.25"/></symbol>
   <symbol id="i-merge" viewBox="0 0 16 16"><circle cx="4" cy="3.5" r="1.75"/><circle cx="4" cy="12.5" r="1.75"/><circle cx="12" cy="8.5" r="1.75"/><path d="M4 5.25v5.5M4 5.25c.4 2.2 2.4 3.25 6.25 3.25"/></symbol>
+  <symbol id="i-fail" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="m5.75 5.75 4.5 4.5M10.25 5.75l-4.5 4.5"/></symbol>
   <symbol id="i-repo" viewBox="0 0 16 16"><path d="M3 12.5v-9A1.5 1.5 0 0 1 4.5 2H13v9H4.5a1.5 1.5 0 0 0 0 3H13v-3M6 5h4"/></symbol>
   <symbol id="i-epic" viewBox="0 0 16 16"><path d="m2 4.5 3 3 3-5 3 5 3-3-1.25 8.5h-9.5z"/></symbol>
   <symbol id="i-feature" viewBox="0 0 16 16"><path d="m8 1.75 1.9 4 4.35.55-3.2 3 .85 4.3L8 11.5l-3.9 2.1.85-4.3-3.2-3 4.35-.55z"/></symbol>
@@ -37,6 +38,7 @@
     </fieldset>
     <button id="copy" disabled>Copia riepilogo</button>
     <button id="refresh">Aggiorna</button>
+    <button id="keys">Scorciatoie</button>
   </div>
 </header>
 <div id="notices" role="status"></div>
@@ -48,6 +50,22 @@
   <section aria-labelledby="h-work"><div class="title"><h2 id="h-work">Su cosa stai lavorando</h2><div id="view" class="pills" role="group" aria-label="Vista"><button data-view="tree">Albero</button><button data-view="list">Elenco</button></div><div class="pills"><button id="sprint" aria-pressed="false">Sprint corrente</button></div><input id="search" type="search" placeholder="Cerca attività o PR" aria-label="Cerca attività o PR"></div><div id="types" class="pills" role="group" aria-label="Filtra per tipo"></div><div id="work"></div></section>
   <section aria-labelledby="h-repo"><div class="title"><h2 id="h-repo">Le tue PR per repo</h2><input id="search-repo" type="search" placeholder="Cerca repo" aria-label="Cerca repo"></div><div id="lanes"></div></section>
 </main>
+<dialog id="help" aria-labelledby="h-help">
+  <h2 id="h-help">Scorciatoie da tastiera</h2>
+  <dl>
+    <div><dt><kbd>J</kbd> <kbd>K</kbd></dt><dd>Voce successiva o precedente</dd></div>
+    <div><dt><kbd>Invio</kbd></dt><dd>Apri o chiudi la riga</dd></div>
+    <div><dt><kbd>O</kbd></dt><dd>Apri la voce in Azure DevOps</dd></div>
+    <div><dt><kbd>P</kbd></dt><dd>Apri la prima PR della riga</dd></div>
+    <div><dt><kbd>/</kbd></dt><dd>Cerca attività o PR (<kbd>Esc</kbd> annulla)</dd></div>
+    <div><dt><kbd>S</kbd></dt><dd>Solo sprint corrente</dd></div>
+    <div><dt><kbd>V</kbd></dt><dd>Albero o elenco</dd></div>
+    <div><dt><kbd>R</kbd></dt><dd>Aggiorna i dati</dd></div>
+    <div><dt><kbd>T</kbd></dt><dd>Tema chiaro o scuro</dd></div>
+    <div><dt><kbd>?</kbd></dt><dd>Mostra questo elenco</dd></div>
+  </dl>
+  <form method="dialog"><button>Chiudi</button></form>
+</dialog>
 <script src="app.js"></script>
 </body>
 </html>

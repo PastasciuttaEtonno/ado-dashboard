@@ -19,6 +19,7 @@ RELATIONS = {
     "System.LinkTypes.Hierarchy-Forward": "child",
     "System.LinkTypes.Related": "related",
 }
+BUILD_POLICY = "0609b952-1397-4640-95ec-e00a01b2c241"  # tipo di regola "Build", uguale ovunque
 BRIEF = ["System.Id", "System.Title", "System.TeamProject", "System.WorkItemType", "System.State"]
 
 
@@ -49,6 +50,21 @@ def current_sprints(node, today, parent=""):
     if not found and start and end and start <= today <= end:
         found[path] = end
     return found
+
+
+def failed_checks(policies, statuses):
+    """I nomi di build e controlli falliti. Revisori e commenti sono regole, non controlli."""
+    names = []
+    for p in policies:
+        c = p["configuration"]
+        if (c["type"]["id"].lower() == BUILD_POLICY and c.get("isEnabled", True)
+                and p.get("status") in ("rejected", "broken")):
+            names.append((c.get("settings") or {}).get("displayName") or "Build")
+    latest = {}  # lo stesso controllo può pubblicare più esiti: vale l'ultimo
+    for s in sorted(statuses, key=lambda s: (s.get("iterationId") or 0, s["id"])):
+        latest[s["context"].get("genre"), s["context"]["name"]] = s.get("state")
+    names += [name for (_, name), state in latest.items() if state in ("failed", "error")]
+    return list(dict.fromkeys(names))
 
 
 def plural(n, one, many):
@@ -162,9 +178,19 @@ class Builder:
             "closed": p.get("closedDate"),
             "blockers": [r["displayName"] for r in people if r.get("vote", 0) < 0],
             "items": [],
+            "failed": [],
             "url": f"{self.c.base}/{quote(project, safe='')}/_git/{quote(repo['name'], safe='')}"
                    f"/pullrequest/{p['pullRequestId']}",
         }
+
+    async def checks(self, p):
+        try:
+            return failed_checks(*await asyncio.gather(self.c.pr_policies(p), self.c.pr_statuses(p)))
+        except AdoError as e:
+            warning = f"Controlli delle PR non caricati: {e}"
+            if warning not in self.warnings:
+                self.warnings.append(warning)
+            return []
 
     async def pull_requests(self, me):
         since = self.now - timedelta(days=self.days)
@@ -185,6 +211,8 @@ class Builder:
         prs = {p["pullRequestId"]: self.pr(p, me) for p in mine + review}
         for p, ids in zip(mine, linked):
             prs[p["pullRequestId"]]["items"] = ids
+        for p, names in zip(opened, await asyncio.gather(*(self.checks(p) for p in opened))):
+            prs[p["pullRequestId"]]["failed"] = names
         order = lambda ps, key: [p["pullRequestId"] for p in sorted(ps, key=lambda p: p[key])]
         return prs, {
             "open": order(opened, "creationDate"),
@@ -272,11 +300,19 @@ class Builder:
         for i in lists["open"]:
             p = prs[i]
             old = age(p["created"])
+            problems = []
             if p["status"] == "conflicts":
-                add(0, "Conflitti da risolvere", p, "PR")
+                problems.append("conflitti da risolvere")
             elif p["status"] == "changes":
                 who = ", ".join(p["blockers"])
-                add(0, f"Modifiche richieste da {who}" if who else "Modifiche richieste", p, "PR")
+                problems.append(f"modifiche richieste da {who}" if who else "modifiche richieste")
+            if len(p["failed"]) == 1:
+                problems.append(f"controllo fallito: {p['failed'][0]}")
+            elif p["failed"]:
+                problems.append(f"{len(p['failed'])} controlli falliti")
+            if problems:
+                text = ", ".join(problems)
+                add(0, text[0].upper() + text[1:], p, "PR")
             elif p["status"] == "approved":
                 add(2, "Approvata, puoi completarla", p, "PR")
             elif p["status"] == "waiting":

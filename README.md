@@ -2,18 +2,13 @@
 
 Una pagina sola, in locale e in sola lettura, con il tuo lavoro su Azure DevOps:
 
-- **Tocca a te**: PR da correggere o completare, review che aspettano te, attività scadute, in scadenza o ferme.
+- **Tocca a te**: PR con conflitti, modifiche richieste o controlli falliti, review che aspettano te, attività scadute o ferme.
 - **Aspetti altri**: le tue PR in review, con i giorni di attesa.
-- **Su cosa stai lavorando**: una riga per ogni Epic, Feature, User Story, Task, Bug o altro
-  tipo assegnato a te, le più urgenti in cima. Sotto ogni riga
-  ci sono le sue PR; aprendola vedi anche le attività collegate; le altre restano richiuse e la ricerca trova anche quelle.
-  Puoi filtrare per uno o più tipi. "Albero" segue il backlog (di solito Epic, Feature, User Story,
-  Task o Bug) e mostra in grigio i livelli superiori assegnati ad altri; "Elenco" mette in cima le
-  urgenze e scrive il percorso completo sotto ogni attività. "Sprint corrente" mostra solo le attività
-  nello sprint che, secondo le date in Azure DevOps, comprende oggi.
+- **Su cosa stai lavorando**: Epic, Feature, User Story, Task e Bug assegnati a te, con le loro PR.
+  Come albero del backlog o come elenco ordinato per urgenza, filtrabile per tipo e per sprint corrente.
 - **Le tue PR per repo**: cosa hai aperto e completato in 2 settimane, 1 mese o 3 mesi.
 
-"Copia riepilogo" mette negli appunti un testo pronto per lo sprint.
+"Copia riepilogo" mette negli appunti un testo pronto per lo sprint. Premi `?` per le scorciatoie da tastiera.
 
 ## Avvio
 
@@ -39,7 +34,8 @@ Il token resta nel container e non arriva mai al browser. `.env` è escluso da g
   *Resolved* sono "in corso". *Completed* e *Removed* sono nascoste.
 - Le review assegnate a un gruppo, e non a te per nome, non compaiono.
 - Le PR abbandonate non compaiono.
-- I dati restano in memoria per 2 minuti; "Aggiorna" li rilegge subito.
+- La pagina rilegge i dati ogni 5 minuti mentre è visibile e quando ci torni; "Aggiorna" lo fa subito.
+  Non c'è un database: tra una lettura e l'altra restano in memoria per 2 minuti.
 - Le soglie dei segnali (per esempio "PR ferma da 5 giorni") sono in cima a `app/dashboard.py`.
 
 ## Test

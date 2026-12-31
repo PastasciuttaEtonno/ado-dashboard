@@ -45,6 +45,7 @@ PRS = [
     (876, "Chiave di idempotenza sugli addebiti", "payments-api", ME, 1, None, "conflicts", False, [(ANNA, 0)], [415]),
     (868, "Endpoint storico pagamenti", "payments-api", ME, 4, None, "succeeded", False, [(LUCA, -5)], [418]),
     (879, "Prova con cache dei moduli", "infra", ME, 1, None, "succeeded", True, [], []),
+    (881, "Aggiorna i prezzi ogni ora", "web-app", ME, 0, None, "succeeded", False, [(LUCA, 0)], [427]),
     (860, "Limite di tentativi al login", "web-app", ME, 9, 5, "succeeded", False, [(ANNA, 10)], [391]),
     (855, "Log in formato JSON", "payments-api", ME, 12, 8, "succeeded", False, [(LUCA, 10)], [390]),
     (851, "Ritenta le chiamate alla banca", "payments-api", ME, 13, 11, "succeeded", False, [(LUCA, 10)], []),
@@ -56,6 +57,10 @@ PRS = [
     (873, "Ritaglio dell'avatar lato client", "web-app", ANNA, 4, None, "succeeded", False, [(ME, 0)], [421]),
     (877, "Rotazione dei certificati", "infra", LUCA, 1, None, "succeeded", False, [(ME, 0)], []),
 ]
+
+# PR con una build o un controllo esterno fallito
+FAILED_BUILD = {881: "Test web-app", 868: "Test payments-api"}
+FAILED_STATUS = {868: "copertura"}
 
 
 def demo_transport():
@@ -124,6 +129,16 @@ def demo_transport():
                 and (not creator or p["createdBy"]["id"] == creator)
                 and (not reviewer or any(r["id"] == reviewer for r in p["reviewers"]))
             ]
+        elif path.endswith("/_apis/policy/evaluations"):
+            id_ = int(q["artifactId"].rsplit("/", 1)[1])
+            rule = lambda type_, status, name=None: {"status": status, "configuration": {
+                "isEnabled": True, "type": {"id": type_}, "settings": {"displayName": name}}}
+            value = [rule("0609b952-1397-4640-95ec-e00a01b2c241",
+                          "rejected" if id_ in FAILED_BUILD else "approved", FAILED_BUILD.get(id_, "Test")),
+                     rule("fa4e907d-c16b-4a4c-9dfa-4906e5d171dd", "rejected")]  # revisori mancanti
+        elif m := re.search(r"/pullRequests/(\d+)/statuses$", path):
+            value = [{"id": 1, "state": "failed", "context": {"name": FAILED_STATUS[int(m[1])], "genre": "qualita"}}
+                     ] if int(m[1]) in FAILED_STATUS else []
         elif m := re.search(r"/pullRequests/(\d+)/workitems$", path):
             value = [{"id": str(i)} for p in PRS if p[0] == int(m[1]) for i in p[9]]
         elif m := re.fullmatch(r"_apis/git/pullrequests/(\d+)", path):

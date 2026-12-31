@@ -6,7 +6,7 @@ import httpx
 import pytest
 
 from app.ado import AdoAuthError, AdoClient
-from app.dashboard import Builder, current_sprints
+from app.dashboard import BUILD_POLICY, Builder, current_sprints, failed_checks
 from app.demo import demo_transport
 
 
@@ -49,7 +49,8 @@ def test_period_and_reviews():
 def test_attention():
     reasons = {a["id"]: (a["level"], a["reason"]) for a in build()["attention"]}
     assert reasons[876] == (0, "Conflitti da risolvere")
-    assert reasons[868] == (0, "Modifiche richieste da Luca Ferri")
+    assert reasons[868] == (0, "Modifiche richieste da Luca Ferri, 2 controlli falliti")
+    assert reasons[881] == (0, "Controllo fallito: Test web-app")
     assert reasons[874][0] == 2
     assert reasons[415][1].startswith("Scaduta")
     assert reasons[421][1].startswith("In corso ma ferma")
@@ -67,7 +68,7 @@ def test_missing_code_scope_keeps_tasks():
 def test_missing_work_item_scope_keeps_prs():
     data = build(override=lambda r: httpx.Response(401) if "/wit/" in r.url.path else None)
     assert data["tasks"] == []
-    assert len(data["open"]) == 5
+    assert len(data["open"]) == 6
 
 
 @pytest.mark.parametrize("status", [203, 302, 401])
@@ -85,7 +86,7 @@ def test_falls_back_to_projects():
         if r.url.path == "/demo/p1/_apis/git/pullrequests":
             return demo_transport().handler(httpx.Request("GET", str(r.url).replace("/demo/p1/", "/demo/")))
 
-    assert len(build(override=override)["open"]) == 5
+    assert len(build(override=override)["open"]) == 6
 
 
 def test_large_batches_and_only_reads():
@@ -168,3 +169,21 @@ def test_sprint_failure_keeps_tasks():
     data = build(override=lambda r: httpx.Response(404) if "classificationnodes" in r.url.path else None)
     assert len(data["tasks"]) == 11
     assert any("Sprint non caricati" in w for w in data["warnings"])
+
+
+def test_failed_checks_rules():
+    build_rule = lambda status, **c: {"status": status, "configuration": {
+        "type": {"id": BUILD_POLICY}, "settings": {"displayName": "CI"}, **c}}
+    status = lambda id_, state, it=1: {"id": id_, "state": state, "iterationId": it,
+                                       "context": {"name": "lint", "genre": "x"}}
+    assert failed_checks([build_rule("rejected")], []) == ["CI"]
+    assert failed_checks([build_rule("queued"), build_rule("running"), build_rule("approved")], []) == []
+    assert failed_checks([build_rule("rejected", isEnabled=False)], []) == []
+    assert failed_checks([], [status(2, "succeeded"), status(1, "failed")]) == []  # vale l'ultimo
+    assert failed_checks([], [status(1, "succeeded"), status(2, "error", 2)]) == ["lint"]
+
+
+def test_checks_failure_keeps_prs():
+    data = build(override=lambda r: httpx.Response(403) if "/policy/" in r.url.path else None)
+    assert len(data["open"]) == 6
+    assert sum("Controlli delle PR" in w for w in data["warnings"]) == 1

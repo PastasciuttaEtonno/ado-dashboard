@@ -52,6 +52,8 @@ function icon(name) {
   return svg;
 }
 
+const checks = (p) => `${p.failed.length === 1 ? "Controllo fallito" : "Controlli falliti"}: ${p.failed.join(", ")}`;
+
 function prLine(id) {
   const p = data.prs[id];
   const when = p.closed ? `chiusa il ${date(p.closed)}` : `aperta il ${date(p.created)}`;
@@ -59,6 +61,7 @@ function prLine(id) {
     icon(p.closed ? "merge" : "pr"),
     el("span", { class: "pr-title" }, "PR ", link(p, p.title, { class: "pr-link", title: `Apri la PR ${p.id}` })),
     el("span", { class: "pr-status" }, STATUS[p.status] ?? p.status),
+    p.failed.length ? el("span", { class: "pr-failed" }, icon("fail"), checks(p)) : null,
     el("span", { class: "soft small" }, `${p.repo}, ${when}${p.mine ? "" : `, di ${p.author}`}`));
 }
 const prList = (ids) => el("span", { class: "pr-list" }, ids.map(prLine));
@@ -66,7 +69,7 @@ const prList = (ids) => el("span", { class: "pr-list" }, ids.map(prLine));
 const signal = (kind, id) => data.attention.find((a) => a.kind === kind && a.id === id);
 
 // Il colore di una PR è il suo stato. Per le task è colorata solo la scadenza superata.
-const tone = (a) => a.kind === "PR" ? `s-${data.prs[a.id].status}` : a.level === 0 ? "s-conflicts" : "";
+const tone = (a) => a.kind === "PR" ? (data.prs[a.id].failed.length ? "s-conflicts" : `s-${data.prs[a.id].status}`) : a.level === 0 ? "s-conflicts" : "";
 
 // Le task con il segnale più urgente (proprio o di una loro PR) vanno in cima.
 function rank(t) {
@@ -324,6 +327,7 @@ function renderLanes() {
 }
 
 function render() {
+  const focused = document.activeElement?.closest("#work .row")?.querySelector(".id")?.textContent;
   const doing = data.tasks.filter((t) => t.group === "doing").length;
   $("headline").textContent = `${n(doing, "attività", "attività")} in corso, ` +
     `${n(data.open.length, "PR aperta", "PR aperte")}, ${n(data.done.length, "completata", "completate")} ` +
@@ -344,6 +348,8 @@ function render() {
   renderWork();
   renderLanes();
   $("main").hidden = false;
+  if (focused) [...document.querySelectorAll("#work .row > summary")]
+    .find((x) => x.querySelector(".id").textContent === focused)?.focus({ preventScroll: true });
   $("copy").disabled = false;
 }
 
@@ -367,7 +373,8 @@ function summary() {
   return [
     ...sprints, `PR degli ultimi ${data.days} giorni`, "",
     ...part("PR completate", data.done.map(pr)),
-    ...part("PR aperte", data.open.map((id) => `${pr(id)}: ${STATUS[data.prs[id].status].toLowerCase()}`)),
+    ...part("PR aperte", data.open.map((id) => `${pr(id)}: ${STATUS[data.prs[id].status].toLowerCase()}` +
+      (data.prs[id].failed.length ? `, ${checks(data.prs[id]).toLowerCase()}` : ""))),
     ...part("Attività in corso", group("doing")),
     ...(sprints.length ? part("Da iniziare nello sprint", group("todo")) : []),
   ].join("\n").trim();
@@ -418,5 +425,46 @@ $("copy").addEventListener("click", async () => {
   $("copy").textContent = text;
   setTimeout(() => ($("copy").textContent = "Copia riepilogo"), 1800);
 });
+// La pagina chiede dati nuovi ogni 5 minuti mentre è visibile, e subito quando ci torni.
 setInterval(() => { if (!document.hidden) load(); }, 5 * 60000);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && data && Date.now() - new Date(data.generatedAt) > 2 * 60000) load();
+});
+
+function move(step) {
+  const stops = [...document.querySelectorAll(".signals a, #work .row > summary")].filter((x) => x.checkVisibility());
+  const here = stops.indexOf(document.activeElement.closest(".row > summary") ?? document.activeElement);
+  const next = stops[here < 0 ? (step > 0 ? 0 : stops.length - 1) : here + step];
+  next?.focus();
+  next?.scrollIntoView({ block: "nearest" });
+}
+const inRow = (selector) => document.activeElement.closest(".row > summary")?.querySelector(selector);
+const SHORTCUTS = {
+  j: () => move(1),
+  k: () => move(-1),
+  o: () => (inRow(".id") ?? document.activeElement.closest(".signals a"))?.click(),
+  p: () => inRow(".pr-link")?.click(),
+  "/": () => $("search").focus(),
+  s: () => $("sprint").hidden || $("sprint").click(),
+  v: () => setView(view === "tree" ? "list" : "tree"),
+  r: () => $("refresh").click(),
+  t: () => $("theme").click(),
+  "?": () => $("help").showModal(),
+};
+document.addEventListener("keydown", (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing || $("help").open) return;
+  if (e.target.matches("input[type=search]")) {
+    if (e.key === "Escape") {
+      e.target.value = "";
+      e.target.dispatchEvent(new Event("input"));
+      e.target.blur();
+    }
+    return;
+  }
+  const run = data && SHORTCUTS[e.key.toLowerCase()];
+  if (!run) return;
+  e.preventDefault();
+  run();
+});
+$("keys").addEventListener("click", () => $("help").showModal());
 load();

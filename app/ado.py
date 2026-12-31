@@ -132,3 +132,23 @@ class AdoClient:
             f"/pullRequests/{pr['pullRequestId']}/workitems",
         )
         return [int(w["id"]) for w in data["value"]]
+
+    async def pr_policies(self, pr):
+        """Le regole del branch valutate sulla PR (build di verifica, revisori, ...)."""
+        project = pr["repository"]["project"]["id"]
+        data = await self._call(
+            "GET", f"{quote(project)}/_apis/policy/evaluations",
+            {"artifactId": f"vstfs:///CodeReview/CodeReviewId/{project}/{pr['pullRequestId']}"},
+            version="7.1-preview.1",
+        )
+        return data["value"]
+
+    async def pr_statuses(self, pr):
+        """Gli esiti pubblicati sulla PR da servizi esterni (per esempio analisi del codice)."""
+        repo = pr["repository"]
+        data = await self._call(
+            "GET",
+            f"{quote(repo['project']['id'])}/_apis/git/repositories/{quote(repo['id'])}"
+            f"/pullRequests/{pr['pullRequestId']}/statuses",
+        )
+        return data["value"]
