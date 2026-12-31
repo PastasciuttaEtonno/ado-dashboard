@@ -1,0 +1,14 @@
+services:
+  dashboard:
+    build: .
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      TZ: Europe/Rome
+    ports:
+      - "127.0.0.1:${PORT:-8080}:8080" # raggiungibile solo da questo PC
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
