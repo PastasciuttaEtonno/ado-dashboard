@@ -1,4 +1,4 @@
-FROM python:3.13-alpine AS base
+FROM python:3.15-alpine AS base
 WORKDIR /srv
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 # Correzioni di sicurezza uscite dopo l'immagine base; tzdata serve alla variabile TZ.
