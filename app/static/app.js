@@ -263,10 +263,16 @@ function renderWork() {
     ...(todo.length ? [group("todo", `Da iniziare: ${todo.length}`, ...capped("todo-more", 10, todo.map((t) => taskRow(t)), list))] : []));
 }
 
+let prView = ["open", "done"].includes(localStorage.getItem("prs")) ? localStorage.getItem("prs") : "all";
+const syncPrView = () => document.querySelectorAll("#pr-view button").forEach((b) =>
+  b.setAttribute("aria-pressed", b.dataset.prs === prView));
+
 function renderLanes() {
   const words = $("search-repo").value.toLowerCase().split(/\s+/).filter(Boolean);
-  const all = [...data.open, ...data.done];
-  if (!all.length) return $("lanes").replaceChildren(empty("Nessuna PR in questo periodo."));
+  const all = prView === "all" ? [...data.open, ...data.done] : data[prView];
+  if (!all.length) return $("lanes").replaceChildren(empty({
+    open: "Nessuna PR aperta.", done: "Nessuna PR chiusa in questo periodo.", all: "Nessuna PR in questo periodo.",
+  }[prView]));
   const ids = all.filter((id) => hasAll([data.prs[id].repo, data.prs[id].project], words));
   if (!ids.length) return $("lanes").replaceChildren(empty("Nessun repo con tue PR corrisponde."));
   const end = new Date(data.generatedAt).getTime();
@@ -303,6 +309,9 @@ function renderLanes() {
       });
     });
     const hidden = bars.filter((b) => !b).length;
+    // Dalla più recente, secondo la data mostrata: chiusura, oppure apertura se è ancora aperta.
+    const shownDate = (p) => new Date(p.closed ?? p.created);
+    const byDate = [...prs].sort((a, b) => shownDate(b) - shownDate(a));
     const done = prs.filter((p) => p.closed).length;
     const active = prs.length - done;
     const counts = [done && n(done, "completata", "completate"), active && n(active, "aperta", "aperte")];
@@ -310,7 +319,7 @@ function renderLanes() {
       el("div", {}, el("h3", {}, icon("repo"), prs[0].repo),
         el("div", { class: "soft small" }, counts.filter(Boolean).join(", "))),
       el("div", { class: "track", style: `height:${lines.length * 13}px` }, bars),
-      details(`r${key}`, hidden ? `Elenco delle PR (${hidden} non disegnate)` : "Elenco delle PR", {}, el("ul", {}, prs.map((p) => el("li", {},
+      details(`r${key}`, hidden ? `Elenco delle PR (${hidden} non disegnate)` : "Elenco delle PR", {}, el("ul", {}, byDate.map((p) => el("li", {},
         link(p), " ", el("span", { class: `state s-${p.status}` }, STATUS[p.status]),
         el("span", { class: "soft" }, p.closed ? ` il ${date(p.closed)}` : ` dal ${date(p.created)}`),
         p.items.length ? el("div", { class: "soft small" }, "Per ",
@@ -417,6 +426,14 @@ $("sprint").addEventListener("click", () => {
   renderWork();
 });
 $("search").addEventListener("input", () => data && renderWork());
+$("pr-view").addEventListener("click", (e) => {
+  if (!e.target.dataset.prs) return;
+  prView = e.target.dataset.prs;
+  localStorage.setItem("prs", prView);
+  syncPrView();
+  if (data) renderLanes();
+});
+syncPrView();
 $("search-repo").addEventListener("input", () => data && renderLanes());
 $("refresh").addEventListener("click", () => load(true));
 $("copy").addEventListener("click", async () => {

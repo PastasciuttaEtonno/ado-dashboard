@@ -28,6 +28,18 @@ Non ne hai ancora una? Segui [PROVA-CON-DATI-VERI.md](PROVA-CON-DATI-VERI.md).
 
 Il token resta nel container e non arriva mai al browser. `.env` è escluso da git e dall'immagine.
 
+## Collegare Claude
+
+La dashboard è anche un server MCP in sola lettura: Claude vede le stesse priorità della pagina, mai il token.
+Con la dashboard avviata, per Claude Code:
+
+    claude mcp add --transport http --scope user ado-dashboard http://localhost:8080/mcp
+
+Poi, in una nuova sessione, chiedi per esempio "cosa tocca a me oggi?" o "riassumi lo sprint corrente".
+Strumenti: `tocca_a_me`, `attivita`, `pull_request`. Per scollegarla: `claude mcp remove ado-dashboard --scope user`.
+
+Titoli, nomi e stati che Claude legge vengono inviati ad Anthropic: con dati aziendali verifica che sia permesso.
+
 ## Da sapere
 
 - "Attiva" dipende dalla categoria dello stato: *Proposed* è "da iniziare", *In Progress* e
@@ -42,3 +54,14 @@ Il token resta nel container e non arriva mai al browser. `.env` è escluso da g
 
     docker build --target test -t ado-dashboard-test .
     docker run --rm ado-dashboard-test
+
+## Sicurezza delle dipendenze
+
+    docker build --pull --target check -t ado-dashboard-check .
+    docker run --rm ado-dashboard-check
+
+Cerca con Trivy le vulnerabilità note nell'immagine: sistema e librerie Python. Le elenca tutte e fallisce solo
+per quelle gravi già correggibili. Su GitHub gira a ogni push e ogni lunedì; Dependabot propone gli aggiornamenti.
+
+Le librerie dirette sono in `requirements.in`; `requirements.txt` blocca anche le indirette, con gli hash.
+Per prendere le ultime correzioni di sistema: `docker compose build --pull --no-cache`, poi `docker compose up -d`.
